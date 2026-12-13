@@ -93,7 +93,7 @@ page = f"""<!DOCTYPE html>
   <div class="card"><table class="rules"><thead><tr><th>Week</th><th>Side Pot</th><th>Rule</th></tr></thead><tbody>{''.join(rule_rows)}</tbody></table></div>
 </div></body></html>"""
 
-out_path = os.path.expanduser("~/ff-side-pots/index.html")
+out_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "index.html")
 with open(out_path, "w") as f:
     f.write(page)
 print(f"Built {out_path}")

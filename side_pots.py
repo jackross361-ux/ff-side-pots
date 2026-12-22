@@ -86,6 +86,7 @@ def optimal_lineup(roster, player_meta):
 def score_week(week, league_data, drafted_pids, player_meta):
     winners, pt_teams = get_nfl_week_info(week)
     week_scores = {}
+    has_roster_activity = False
     for m in league_data.get("schedule", []):
         if m.get("matchupPeriodId") != week:
             continue
@@ -103,6 +104,8 @@ def score_week(week, league_data, drafted_pids, player_meta):
                 plr = ppe.get("player", {})
                 stat_obj = next((x for x in plr.get("stats", []) if x.get("scoringPeriodId") == week and x.get("statSourceId") == 0), {})
                 roster.append({"id": ent["playerId"], "name": plr.get("fullName", "Unknown"), "s": ent["lineupSlotId"], "p": round(ppe.get("appliedStatTotal", 0.0), 2), "st": stat_obj.get("appliedStats", {})})
+            if side.get("rosterForCurrentScoringPeriod", {}).get("appliedStatTotal", 0.0) != 0 or any(e["p"] != 0 for e in roster):
+                has_roster_activity = True
             starters = [e for e in roster if e["s"] in STARTER_SLOTS]
             bench = [e for e in roster if e["s"] == 20]
             get_pos = lambda e: player_meta.get(e["id"], {}).get("pos") or (16 if e["id"] < 0 else None)
@@ -129,7 +132,7 @@ def score_week(week, league_data, drafted_pids, player_meta):
                 "15_SpecialTeams_K_DEF_FLX": (round(sum(e["p"] for e in starters if e["s"] in {16, 17, 23}), 2), pts, ""),
                 "16_StartersOnly_Off": (round(sum(e["p"] for e in starters if e["s"] in OFF_STARTER_SLOTS), 2), pts, ""),
             }
-    return week_scores
+    return week_scores if has_roster_activity else {}
 
 def deliver(subject, body):
     print(body)

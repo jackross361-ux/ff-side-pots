@@ -28,21 +28,27 @@ meta = sp.fetch_json(base_url)
 teams = sorted([(t["id"], (t["code"] if not t.get("name") else t["name"].strip())) for t in meta["teams"]], key=lambda x: x[1].lower())
 team_map = dict(teams)
 drafted = {p["playerId"] for p in meta.get("draftDetail", {}).get("picks", [])}
-completed = min(meta.get("scoringPeriodId", 15) - 1, 16)
 p_meta = sp.get_player_meta()
 
 win_counts = {tid: [] for tid, _ in teams}
+completed_weeks = []
 grid_rows = []
 
 for w in range(1, 18):
     title = RULES[w][0]
-    if w <= completed and w in sp.WEEKLY_SCHEDULE:
-        w_data = sp.fetch_json(f"{base_url}&view=mRoster&view=mBoxscore&scoringPeriodId={w}")
-        scores = sp.score_week(w, w_data, drafted, p_meta)
+    scores = {}
+    if w in sp.WEEKLY_SCHEDULE:
         _, key, unit = sp.WEEKLY_SCHEDULE[w]
+        try:
+            w_data = sp.fetch_json(f"{base_url}&view=mRoster&view=mBoxscore&scoringPeriodId={w}")
+            scores = sp.score_week(w, w_data, drafted, p_meta)
+        except Exception:
+            scores = {}
+    if scores and any(cats[key][0] > 0 or cats[key][1] > 0 for _, cats in scores.items()):
         is_int = unit in ("TDs", "wins")
         winner_tid = max(scores.items(), key=lambda kv: (kv[1][key][0], kv[1][key][1]))[0]
         win_counts[winner_tid].append(f"W{w}")
+        completed_weeks.append(w)
         cells = []
         for tid, _ in teams:
             val, _, note = scores.get(tid, {}).get(key, (0, 0, ""))
@@ -54,6 +60,8 @@ for w in range(1, 18):
     else:
         blanks = "".join("<td class='future'>—</td>" for _ in teams)
         grid_rows.append(f"<tr class='future-row'><td class='wk'><strong>W{w}:</strong> {html.escape(title)}</td>{blanks}</tr>")
+
+completed_label = f"1–{max(completed_weeks)}" if completed_weeks else "None"
 
 lb_rows = [f"<tr><td>{html.escape(team_map[tid])}</td><td><strong>{len(wins)}</strong></td><td>{', '.join(wins) or '—'}</td></tr>" for tid, wins in sorted(win_counts.items(), key=lambda x: len(x[1]), reverse=True)]
 rule_rows = [f"<tr><td class='wk'><strong>W{w}</strong></td><td><strong>{html.escape(t)}</strong></td><td class='desc'>{html.escape(d)}</td></tr>" for w, (t, d) in RULES.items()]
@@ -84,7 +92,7 @@ page = f"""<!DOCTYPE html>
 </head>
 <body><div class="wrap">
   <h1>🏈 {sp.SEASON_YEAR} Weekly Side Pots</h1>
-  <p class="sub">Completed Weeks 1–{completed} • Last updated {updated} • Green = Weekly Winner</p>
+  <p class="sub">Completed Weeks {completed_label} • Last updated {updated} • Green = Weekly Winner</p>
   <h2>📊 Season Win Totals</h2>
   <div class="card"><table><thead><tr><th>Team</th><th>Wins</th><th>Weeks Won</th></tr></thead><tbody>{''.join(lb_rows)}</tbody></table></div>
   <h2>📅 Week-by-Week Grid</h2>

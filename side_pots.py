@@ -55,7 +55,7 @@ def get_nfl_week_info(week):
     winners, pt_teams = set(), set()
     for ev in sb.get("events", []):
         for comp in ev.get("competitions", []):
-            broadcast = " ".join(b.get("names", [""])[0] for b in comp.get("broadcasts", []))
+            broadcast = " ".join((b.get("names") or [""])[0] for b in comp.get("broadcasts", []))
             is_standalone = any(k in broadcast for k in ("Prime Video", "Netflix", "ESPN", "ABC", "NBC", "Peacock"))
             for c in comp.get("competitors", []):
                 cid = int(c["id"])
@@ -150,32 +150,47 @@ def main():
     meta = fetch_json(base_url)
     teams = {t["id"]: t["code"] if not t.get("name") else t["name"].strip() for t in meta["teams"]}
     drafted_pids = {p["playerId"] for p in meta.get("draftDetail", {}).get("picks", [])}
-    completed_weeks = min(meta.get("scoringPeriodId", 15) - 1, 16)
-    if completed_weeks < 1:
+    scheduled_weeks = sorted(WEEKLY_SCHEDULE)
+    if not scheduled_weeks:
         return
     player_meta = get_player_meta()
     win_counts = {tid: [] for tid in teams}
-    lines = [f"{SEASON_YEAR} Weekly Side-Pot Winners (Weeks 1-{completed_weeks})\n"]
-    for w in range(1, completed_weeks + 1):
-        w_scores = score_week(w, fetch_json(f"{base_url}&view=mRoster&view=mBoxscore&scoringPeriodId={w}"), drafted_pids, player_meta)
+    lines = [f"{SEASON_YEAR} Weekly Side-Pot Winners (Weeks {scheduled_weeks[0]}-{scheduled_weeks[-1]})\n"]
+    latest_active = None
+    for w in scheduled_weeks:
         pot_title, pot_key, unit = WEEKLY_SCHEDULE[w]
+        try:
+            w_scores = score_week(w, fetch_json(f"{base_url}&view=mRoster&view=mBoxscore&scoringPeriodId={w}"), drafted_pids, player_meta)
+        except Exception as exc:
+            lines.append(f"Week {w} -- {pot_title}: pending (0 {unit} - {exc})")
+            continue
+        if not w_scores:
+            lines.append(f"Week {w} -- {pot_title}: pending (0 {unit})")
+            continue
         ranked = sorted(w_scores.items(), key=lambda kv: (kv[1][pot_key][0], kv[1][pot_key][1]), reverse=True)
+        has_activity = any(cats[pot_key][0] > 0 or cats[pot_key][1] > 0 for _, cats in ranked)
+        if not has_activity:
+            lines.append(f"Week {w} -- {pot_title}: pending (0 {unit})")
+            continue
         win_tid, win_cats = ranked[0]
         val, _, note = win_cats[pot_key]
-        win_counts[win_tid].append(f"W{w}")
+        win_counts.setdefault(win_tid, []).append(f"W{w}")
         val_str = f"{int(val)} {unit}" if unit in ("TDs", "wins") else f"{val:.2f} {unit}"
-        lines.append(f"Week {w} -- {pot_title}: {teams[win_tid]} ({val_str}{' - ' + note if note else ''})")
-        if w == completed_weeks:
-            lines.append(f"\nWeek {w} Full Standings ({pot_title}):")
-            for rank, (tid, cats) in enumerate(ranked, 1):
-                v, _, n = cats[pot_key]
-                v_s = f"{int(v)} {unit}" if unit in ("TDs", "wins") else f"{v:.2f} {unit}"
-                lines.append(f"  {rank}. {teams[tid]}: {v_s}{' (' + n + ')' if n else ''}")
-    lines.append(f"\nWin Totals Through Week {completed_weeks}:")
+        lines.append(f"Week {w} -- {pot_title}: {teams.get(win_tid, str(win_tid))} ({val_str}{' - ' + note if note else ''})")
+        latest_active = (w, pot_title, pot_key, unit, ranked)
+    if latest_active is not None:
+        w, pot_title, pot_key, unit, ranked = latest_active
+        lines.append(f"\nWeek {w} Full Standings ({pot_title}):")
+        for rank, (tid, cats) in enumerate(ranked, 1):
+            v, _, n = cats[pot_key]
+            v_s = f"{int(v)} {unit}" if unit in ("TDs", "wins") else f"{v:.2f} {unit}"
+            lines.append(f"  {rank}. {teams.get(tid, str(tid))}: {v_s}{' (' + n + ')' if n else ''}")
+    recap_week = latest_active[0] if latest_active is not None else scheduled_weeks[-1]
+    lines.append(f"\nWin Totals (Weeks {scheduled_weeks[0]}-{scheduled_weeks[-1]}):")
     for tid, wins in sorted(win_counts.items(), key=lambda x: len(x[1]), reverse=True):
         if wins:
-            lines.append(f"* {teams[tid]}: {len(wins)} ({', '.join(wins)})")
-    deliver(f"Week {completed_weeks} Fantasy Side-Pot Recap", "\n".join(lines))
+            lines.append(f"* {teams.get(tid, str(tid))}: {len(wins)} ({', '.join(wins)})")
+    deliver(f"Week {recap_week} Fantasy Side-Pot Recap", "\n".join(lines))
 
 if __name__ == "__main__":
     main()

@@ -19,7 +19,7 @@ RULES = {
     13: ("RB's Only", "Most combined points from all starting RBs (including RBs in the Flex)."),
     14: ("It's a Team Game", "Most starters whose real-life NFL teams win that week (tiebreaker: total starter points)."),
     15: ("Special Teams", "Most combined points from your starting Kicker, D/ST, and Flex."),
-    16: ("Starters Only", "Most combined points from offensive starters only (QB, RB, WR, TE, Flex — no K or D/ST)."),
+    16: ("Starters Only", "Most combined points from core offensive starters only (QB, RB, WR, TE — no Flex, K, or D/ST)."),
     17: ("5 Money Line Picks", "Most correct NFL moneyline picks out of 5 submitted before kickoff (graded manually)."),
 }
 

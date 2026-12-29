@@ -32,7 +32,7 @@ WEEKLY_SCHEDULE = {
 }
 
 STARTER_SLOTS = {0, 2, 4, 6, 16, 17, 23}
-OFF_STARTER_SLOTS = {0, 2, 4, 6, 23}
+OFF_STARTER_SLOTS = {0, 2, 4, 6}
 W12_PRIMETIME_PRO_TEAMS = {9, 14, 3, 8, 21, 6, 12, 2, 7, 23, 13, 5, 29, 27}
 
 def fetch_json(url, extra_headers=None):
